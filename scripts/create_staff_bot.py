@@ -45,7 +45,7 @@ else:
         is_superuser=False,   # 不可进后台、不可改系统
         is_active=True,
     )
-    print(f"机器人账号创建成功！")
+    print("机器人账号创建成功！")
     print(f"  用户名：{USERNAME}")
     print(f"  密码：  {PASSWORD}")
-    print(f"  权限：  is_staff=True / is_superuser=False（最小权限，仅调用管理接口）")
+    print("  权限：  is_staff=True / is_superuser=False（最小权限，仅调用管理接口）")

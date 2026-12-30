@@ -40,3 +40,8 @@ jobs:
 
       - name: Django system check
         run: python manage.py check
+
+      # 模型改了却忘记生成迁移文件时，在这里直接失败。
+      # （CI 从空库起跑，migrate --check 无法代表本地状态，故只校验"文件是否齐全"）
+      - name: Migration files up to date
+        run: python manage.py makemigrations --check --dry-run

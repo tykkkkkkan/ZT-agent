@@ -615,6 +615,20 @@
                 html += '<button onclick="copyText(\'' + esc(o.tracking_no) + '\')" class="ml-1 px-2 py-0.5 border border-stone-200 rounded text-ink-500 hover:text-brand-600 hover:border-brand-300 transition">复制运单</button>';
             }
             html += '</div>';
+            // 物流轨迹时间线（最新在上，与查订单页同一数据源 logistics_events）
+            var evs = Array.isArray(o.logistics_events) ? o.logistics_events.slice().reverse() : [];
+            if (evs.length) {
+                html += '<ol class="text-xs mb-2 ml-1 space-y-1.5 border-l-2 border-emerald-200 pl-3">';
+                evs.forEach(function (ev, i) {
+                    html += '<li class="relative">'
+                        + '<span class="absolute -left-[17px] top-1 w-2 h-2 rounded-full ' + (i === 0 ? 'bg-emerald-500' : 'bg-emerald-200') + '"></span>'
+                        + '<span class="font-semibold ' + (i === 0 ? 'text-emerald-700' : 'text-ink-600') + '">' + esc(ev.title || '') + '</span>'
+                        + ' <span class="text-ink-400">' + esc(ev.time || '') + '</span>'
+                        + (ev.desc ? '<div class="text-ink-500">' + esc(ev.desc) + '</div>' : '')
+                        + '</li>';
+                });
+                html += '</ol>';
+            }
         }
 
         // 收货地址与期望交期（下单时填写，任务书四·4）

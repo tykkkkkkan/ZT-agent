@@ -325,6 +325,7 @@ check("批量「撤销已处理」生效", fb.handled is False, f"handled={fb.ha
 
 # 侧栏入口
 from django.conf import settings as dj_settings  # noqa: E402
+
 nav_links = [i.get("link") for g in dj_settings.UNFOLD.get("SIDEBAR", {}).get("navigation", [])
              for i in g.get("items", [])]
 check("侧栏有「回答反馈」入口", "/admin/agent/messagefeedback/" in nav_links, str(nav_links[-6:]))

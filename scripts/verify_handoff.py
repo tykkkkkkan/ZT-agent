@@ -461,6 +461,7 @@ r = admin_client.get("/admin/agent/supportticket/add/")
 check("允许后台手建工单（如电话来访）", r.status_code == 200, f"HTTP {r.status_code}")
 
 from django.conf import settings as dj_settings  # noqa: E402
+
 nav_links = [i.get("link") for g in dj_settings.UNFOLD.get("SIDEBAR", {}).get("navigation", [])
              for i in g.get("items", [])]
 check("侧栏有「转人工工单」入口", "/admin/agent/supportticket/" in nav_links, "未找到")

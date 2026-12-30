@@ -32,6 +32,8 @@ sys.path.insert(0, BASE)
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 django.setup()
 
+from django.contrib.auth import get_user_model  # noqa: E402
+
 from agent import agent as agent_mod  # noqa: E402
 from agent import (
     llm,  # noqa: E402
@@ -45,7 +47,6 @@ from agent.models import (  # noqa: E402
     UserProfile,
 )
 from agent.order_presenter import order_actions, order_card, serialize_order  # noqa: E402
-from django.contrib.auth import get_user_model  # noqa: E402
 
 PASS, FAIL = [], []
 

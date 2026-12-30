@@ -24,6 +24,11 @@ from django.views.decorators.csrf import csrf_exempt, csrf_protect
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from agent.agent import _save_conversation, agent_stream
+
+# 订单「对外呈现」下沉到 agent/order_presenter.py（对话名片 / 个人中心 / 订单页同源），
+# 此处以原名 _serialize_order 再导出，故 agent/admin.py、agent/me_views.py 及既有
+# 验证脚本里的 `from agent.views import ...` 继续有效，一处都不用改。
+from agent.order_presenter import serialize_order as _serialize_order
 from agent.safety import check_message
 from agent.services import (
     InsufficientStockError,
@@ -1079,15 +1084,9 @@ def query_orders(request):
         return _server_error(e)
 
 
-# ── 订单「对外呈现」下沉到 agent/order_presenter.py（对话名片 / 个人中心 / 订单页同源）──
-# 仍在**原位置以原名导出**，因此 `agent/admin.py`（`_order_actions`）、
-# `agent/me_views.py`（`_serialize_order`）以及既有验证脚本
-# （scripts/verify_order_payment.py、verify_reviews.py）的 `from agent.views import ...`
-# 继续有效，一处都不用改。AI 对话的订单名片也共用同一套 actions 判定，避免口径漂移。
-from agent.order_presenter import (  # noqa: E402
-    order_actions as _order_actions,
-    serialize_order as _serialize_order,
-)
+# ── 订单「对外呈现」已下沉到 agent/order_presenter.py（对话名片 / 个人中心 / 订单页同源）──
+# 导入语句见文件顶部：仍在原模块以原名导出，调用方一处都不用改。
+# AI 对话的订单名片也共用同一套 actions 判定，避免口径漂移。
 
 
 # ══════════════════════════════════════════════════════════════

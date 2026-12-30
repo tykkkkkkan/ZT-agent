@@ -249,9 +249,13 @@
                                 </div>
                             </div>
                             <div class="flex flex-col items-end gap-2 shrink-0">
+                                <button v-if="p.in_stock" type="button" @click="addToCart(p)"
+                                   class="px-4 py-2 bg-white text-brand-700 text-sm font-semibold rounded-lg hover:bg-brand-50 transition border border-brand-200">
+                                    加入购物车
+                                </button>
                                 <a v-if="p.in_stock" :href="'order.html?product=' + p.id"
                                    class="px-4 py-2 bg-brand-50 text-brand-700 text-sm font-semibold rounded-lg hover:bg-brand-600 hover:text-white transition border border-brand-100">
-                                    下单
+                                    立即下单
                                 </a>
                                 <a v-else href="index.html#ai-section"
                                    class="px-4 py-2 bg-stone-100 text-ink-500 text-sm font-semibold rounded-lg hover:bg-stone-200 transition border border-stone-200">
@@ -297,6 +301,51 @@
             </div>
         </div>
     </section>
+
+
+    <!-- 购物车（前端本地购物车，localStorage 持久化；结算在 order.html?cart=1
+         逐个调现有 POST /api/orders/ 生成订单组，后端零改动） -->
+    <button type="button" @click="cartOpen = true"
+            class="fixed bottom-6 right-6 z-[60] px-5 py-3 bg-brand-600 text-white text-sm font-bold rounded-full shadow-lg hover:bg-brand-700 transition">
+        🛒 购物车<span v-if="cartCount" class="ml-1 px-2 py-0.5 bg-white text-brand-700 rounded-full text-xs">{{ cartCount }}</span>
+    </button>
+    <div v-if="cartOpen" class="fixed inset-0 z-[80]" style="background:rgba(15,32,25,.45)" @click.self="cartOpen = false">
+        <div class="absolute right-0 top-0 h-full w-full max-w-md bg-white shadow-2xl flex flex-col">
+            <div class="flex items-center justify-between px-5 py-4 border-b border-stone-100">
+                <h3 class="text-lg font-bold text-ink-900">购物车</h3>
+                <button type="button" @click="cartOpen = false" aria-label="关闭购物车"
+                        class="w-8 h-8 flex items-center justify-center rounded-full text-ink-400 hover:bg-stone-100 text-2xl leading-none">&times;</button>
+            </div>
+            <div class="flex-1 overflow-y-auto px-5 py-4 space-y-3">
+                <div v-if="!cartItems.length" class="text-center text-ink-400 text-sm py-12">购物车还是空的，去挑几款饵料吧～</div>
+                <div v-for="item in cartItems" :key="item.product_id"
+                     class="border border-stone-200 rounded-xl p-3 flex items-center gap-3">
+                    <div class="flex-1 min-w-0">
+                        <div class="text-sm font-semibold text-ink-900 truncate">{{ item.name }}</div>
+                        <div class="text-xs text-ink-400">{{ item.spec }} · ¥{{ money2(item.price) }}/包</div>
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                        <button type="button" @click="changeCartQty(item, -1)" class="w-7 h-7 border border-stone-200 rounded-lg hover:bg-stone-50">−</button>
+                        <span class="w-8 text-center text-sm font-semibold">{{ item.quantity }}</span>
+                        <button type="button" @click="changeCartQty(item, 1)" class="w-7 h-7 border border-stone-200 rounded-lg hover:bg-stone-50">+</button>
+                    </div>
+                    <div class="text-right shrink-0 w-20">
+                        <div class="text-sm font-bold text-brand-700">¥{{ money2(item.price * item.quantity) }}</div>
+                        <button type="button" @click="removeCartItem(item)" class="text-xs text-ink-400 hover:text-red-600 underline">删除</button>
+                    </div>
+                </div>
+            </div>
+            <div class="border-t border-stone-100 px-5 py-4 space-y-3">
+                <div class="flex items-center justify-between text-sm">
+                    <span class="text-ink-500">合计（{{ cartCount }} 包 · {{ cartItems.length }} 种商品）</span>
+                    <span class="text-xl font-extrabold text-brand-700">¥{{ money2(cartTotal) }}</span>
+                </div>
+                <a v-if="cartItems.length" href="order.html?cart=1"
+                   class="block text-center w-full py-3 bg-brand-600 text-white text-sm font-bold rounded-xl hover:bg-brand-700 transition">去结算</a>
+                <p class="text-xs text-ink-400">结算时每种商品生成一笔订单（订单组），逐单支付、发货与售后。</p>
+            </div>
+        </div>
+    </div>
 
     <!-- 商品详情弹窗（任务书二·4 商品信息展示 + 六·4 评价）
          为什么要有它：列表卡片为了排版只放两行介绍（line-clamp-2），
@@ -368,6 +417,10 @@
                     </p>
 
                     <div class="mt-4 flex flex-wrap gap-2">
+                        <button v-if="detailProduct.in_stock" type="button" @click="addToCart(detailProduct)"
+                           class="px-5 py-2.5 bg-white text-brand-700 text-sm font-semibold rounded-xl border border-brand-200 hover:bg-brand-50 transition">
+                            加入购物车
+                        </button>
                         <a v-if="detailProduct.in_stock" :href="'order.html?product=' + detailProduct.id"
                            class="px-5 py-2.5 bg-brand-600 text-white text-sm font-semibold rounded-xl hover:bg-brand-700 transition shadow-sm">
                             立即下单
@@ -661,6 +714,42 @@
 
             loadProducts();
 
+            // ── 购物车（前端本地购物车）────────────────────────────
+            // 存储口径与 order.html 结算共用同一 key：zt_cart =
+            // [{product_id, name, spec, price, quantity}]。price 只作展示，
+            // 结算价以后端下单接口返回为准（服务端算价，防篡改）。
+            const CART_KEY = 'zt_cart';
+            const cartOpen = ref(false);
+            const cartItems = ref(loadCart());
+            function loadCart() {
+                try {
+                    const arr = JSON.parse(localStorage.getItem(CART_KEY) || '[]');
+                    return Array.isArray(arr) ? arr.filter(i => i && i.product_id && i.quantity > 0) : [];
+                } catch (e) { return []; }
+            }
+            function saveCart() {
+                try { localStorage.setItem(CART_KEY, JSON.stringify(cartItems.value)); } catch (e) {}
+            }
+            const cartCount = computed(() => cartItems.value.reduce((n, i) => n + Number(i.quantity || 0), 0));
+            const cartTotal = computed(() => cartItems.value.reduce((n, i) => n + Number(i.price || 0) * Number(i.quantity || 0), 0));
+            function addToCart(p) {
+                if (!p || !p.id) return;
+                const found = cartItems.value.find(i => i.product_id === p.id);
+                if (found) found.quantity += 1;
+                else cartItems.value.push({ product_id: p.id, name: p.name, spec: p.spec || '',
+                    price: Number(p.effective_price || p.retail_price || 0), quantity: 1 });
+                saveCart();
+                cartOpen.value = true;
+            }
+            function changeCartQty(item, delta) {
+                item.quantity = Math.max(1, Number(item.quantity || 1) + delta);
+                saveCart();
+            }
+            function removeCartItem(item) {
+                cartItems.value = cartItems.value.filter(i => i.product_id !== item.product_id);
+                saveCart();
+            }
+
             // ── 商品详情弹窗（任务书二·4 商品信息 / 六·4 评价） ──────
             // 评分/条数在 /api/products/ 里已经随列表返回（避免 N+1），
             // 只有「打开详情」时才单独请求 /api/products/<id>/reviews/。
@@ -748,6 +837,7 @@
                 detailOpen, detailProduct, detailData, detailReviewsLoading,
                 detailImage, onDetailImgError, money2,
                 openDetail, closeDetail, openReviews, scrollToReviews, starsOf,
+                cartOpen, cartItems, cartCount, cartTotal, addToCart, changeCartQty, removeCartItem,
             };
         },
     }).mount('main');

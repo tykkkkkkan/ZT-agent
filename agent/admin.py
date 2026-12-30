@@ -62,6 +62,7 @@ from agent.models import (
 from agent.services import (
     OrderTransitionError,
     adjust_inventory_stock,
+    append_logistics_event,
     manual_wallet_adjust,
     reject_return_request,
     revert_shipped_to_pending,
@@ -633,6 +634,11 @@ ORDER_ACTIONS = {
         'from_status': (OrderStatus.RETURNING,),
         'hint': '同意后库存自动回滚、款项原路退回账户；请先与买家确认货品已寄回或达成退款协议。',
     },
+    'logistics': {
+        'title': '🚚 追加物流轨迹', 'btn': '追加节点', 'done': '追加物流节点',
+        'from_status': (OrderStatus.SHIPPED, OrderStatus.COMPLETED),
+        'hint': '给已发货订单追加轨迹节点（到达分拨中心 / 派送中 / 已签收等），用户端订单页实时可见。',
+    },
     'reject_return': {
         'title': '✕ 拒绝退货申请', 'btn': '确认拒绝', 'done': '拒绝退货',
         'from_status': (OrderStatus.RETURNING,),
@@ -724,8 +730,8 @@ class OrdersAdmin(ZYModelAdmin):
             ),
         }),
         ('物流', {
-            'fields': ('ship_company', 'tracking_no', 'shipped_at'),
-            'description': '物流信息在「发货」时录入；如需更正请用「撤回 → 重新发货」。',
+            'fields': ('ship_company', 'tracking_no', 'shipped_at', 'logistics_panel'),
+            'description': '物流信息在「发货」时录入并自动生成「已揽收」节点；中间节点用列表「🚚 物流轨迹」追加；如需更正请用「撤回 → 重新发货」。',
         }),
         ('售后与收货闭环', {
             'fields': ('completed_at', 'return_status', 'return_reason',
@@ -750,7 +756,7 @@ class OrdersAdmin(ZYModelAdmin):
         'customer_name', 'phone', 'user_link',
         'product', 'product_name', 'product_sku', 'unit_price', 'quantity', 'total_price',
         'address', 'expected_date', 'payment_status', 'paid_at',
-        'ship_company', 'tracking_no', 'shipped_at',
+        'ship_company', 'tracking_no', 'shipped_at', 'logistics_panel',
         'completed_at', 'return_status', 'return_reason', 'return_requested_at',
         'return_handled_at', 'return_note', 'cancelled_at', 'cancel_reason',
         'wallet_panel', 'inventory_panel', 'user_actions_panel', 'ops_panel',
@@ -993,13 +999,29 @@ class OrdersAdmin(ZYModelAdmin):
         if obj.status == OrderStatus.PENDING:
             html = link('ship', '📦 发货', 'go') + link('cancel', '✕ 取消', 'danger')
         elif obj.status == OrderStatus.SHIPPED:
-            html = link('return', '↩ 退货', 'warn') + link('pending', '↳ 撤回', 'mute')
+            html = (link('logistics', '🚚 物流轨迹', 'go') + link('return', '↩ 退货', 'warn')
+                    + link('pending', '↳ 撤回', 'mute'))
         elif obj.status == OrderStatus.RETURNING:
             # 用户已提交退货申请（return_status=待审核）：商家一键同意/拒绝
             html = link('approve_return', '✓ 同意退货', 'go') + link('reject_return', '✕ 拒绝', 'danger')
         else:
             html = '<span class="zy-op-none">—</span>'
         return format_html('<div class="zy-op">{}</div>', mark_safe(html))
+
+    @admin.display(description='物流轨迹时间线')
+    def logistics_panel(self, obj):
+        events = list(getattr(obj, 'logistics_events', None) or [])
+        if not events:
+            return format_html('<span style="color:var(--zy-text-mute);">暂无轨迹节点（发货后自动生成「已揽收」）</span>')
+        rows = ''.join(
+            '<div style="padding:4px 0;border-bottom:1px dashed var(--zy-border,#e5e0d0);">'
+            f'<b>{e.get("title", "")}</b> '
+            f'<span style="color:var(--zy-text-mute);font-size:12px;">{e.get("time", "")}</span>'
+            + (f'<div style="font-size:12.5px;">{e.get("desc", "")}</div>' if e.get('desc') else '')
+            + '</div>'
+            for e in reversed(events) if isinstance(e, dict)
+        )
+        return format_html('<div>{}</div>', mark_safe(rows))
 
     @admin.display(description='物流信息')
     def logistics_display(self, obj):
@@ -1102,6 +1124,15 @@ class OrdersAdmin(ZYModelAdmin):
                             raise OrderTransitionError('请填写运单号', code='tracking_required')
                         transition_order(order, to_status=OrderStatus.SHIPPED,
                                          ship_company=ship_company, tracking_no=tracking)
+                    elif op == 'logistics':
+                        title = (request.POST.get('logistics_title') or '').strip()
+                        desc = (request.POST.get('logistics_desc') or '').strip()
+                        if not title:
+                            raise OrderTransitionError('请填写轨迹节点标题', code='logistics_title_required')
+                        if order.status not in (OrderStatus.SHIPPED, OrderStatus.COMPLETED):
+                            raise OrderTransitionError('只有已发货订单才能追加物流轨迹', code='invalid_transition')
+                        append_logistics_event(order, title, desc)
+                        order.save(update_fields=['logistics_events', 'updated_at'])
                     elif op == 'cancel':
                         transition_order(order, to_status=OrderStatus.CANCELLED,
                                          cancel_reason=reason or '管理员取消')

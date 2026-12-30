@@ -174,8 +174,20 @@
                         <p class="text-sm text-ink-500 mb-6">* 必填项</p>
 
                         <form @submit.prevent="submitOrder" class="space-y-5">
-                            <!-- 产品选择 -->
-                            <div>
+                            <!-- 购物车结算清单（order.html?cart=1）：每种商品生成一笔订单 -->
+                            <div v-if="cartMode" class="bg-brand-50/50 border border-brand-100 rounded-xl p-4">
+                                <div class="text-sm font-bold text-ink-900 mb-2">购物车商品（{{ cartItems.length }} 种）</div>
+                                <div v-if="!cartItems.length" class="text-sm text-ink-500">购物车是空的，<a href="products.html" class="text-brand-600 underline">去产品页选购</a></div>
+                                <div v-for="item in cartItems" :key="item.product_id"
+                                     class="flex items-center justify-between text-sm py-1.5 border-b border-brand-100 last:border-0">
+                                    <span class="text-ink-800">{{ item.name }}<span class="text-ink-400 text-xs"> {{ item.spec }}</span></span>
+                                    <span class="text-ink-500">¥{{ Number(item.price || 0).toFixed(2) }} × {{ item.quantity }} 包</span>
+                                    <span class="font-semibold text-brand-700">¥{{ (Number(item.price || 0) * item.quantity).toFixed(2) }}</span>
+                                </div>
+                                <p class="text-xs text-ink-400 mt-2">提交后每种商品生成一笔订单（订单组），逐单支付；金额以服务端结算为准。</p>
+                            </div>
+                            <!-- 产品选择（单商品立即下单） -->
+                            <div v-if="!cartMode">
                                 <label class="block text-sm font-semibold text-ink-800 mb-2">
                                     产品 <span class="text-sunset-600">*</span>
                                 </label>
@@ -194,7 +206,7 @@
                             </div>
 
                             <!-- 库存 / 暂停接单提示（与后台、营销侧同一数据源） -->
-                            <div v-if="selectedProduct && !selectedProduct.can_buy"
+                            <div v-if="!cartMode && selectedProduct && !selectedProduct.can_buy"
                                  class="bg-amber-50 border border-amber-200 text-amber-800 text-sm rounded-lg px-4 py-3 flex items-start gap-2">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:1.15em;height:1.15em;vertical-align:middle;flex-shrink:0;margin-top:2px" aria-hidden="true"><path d="M12 9v4M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg>
                                 <span>
@@ -204,7 +216,7 @@
                             </div>
 
                             <!-- 产品详情 -->
-                            <div v-if="selectedProduct" class="bg-brand-50/50 border border-brand-100 rounded-xl p-4 text-sm">
+                            <div v-if="!cartMode && selectedProduct" class="bg-brand-50/50 border border-brand-100 rounded-xl p-4 text-sm">
                                 <div class="flex items-center justify-between mb-2">
                                     <span class="font-semibold text-ink-800">{{ selectedProduct.name }}</span>
                                     <span class="text-xs"
@@ -302,8 +314,8 @@
                                 </div>
                             </div>
 
-                            <!-- 数量 -->
-                            <div>
+                            <!-- 数量（单商品模式；购物车数量在产品页抽屉里调整） -->
+                            <div v-if="!cartMode">
                                 <label class="block text-sm font-semibold text-ink-800 mb-2">
                                     购买数量（包） <span class="text-sunset-600">*</span>
                                 </label>
@@ -318,9 +330,9 @@
                             </div>
 
                             <!-- 总额 -->
-                            <div v-if="selectedProduct && form.quantity > 0" class="bg-gradient-to-br from-brand-50 to-lake-50 border border-brand-100 rounded-xl p-5 flex items-center justify-between">
-                                <span class="text-sm font-semibold text-ink-700">订单总额</span>
-                                <span class="text-3xl font-extrabold total-shine">¥{{ totalPrice.toFixed(2) }}</span>
+                            <div v-if="cartMode ? cartItems.length : (selectedProduct && form.quantity > 0)" class="bg-gradient-to-br from-brand-50 to-lake-50 border border-brand-100 rounded-xl p-5 flex items-center justify-between">
+                                <span class="text-sm font-semibold text-ink-700">{{ cartMode ? '购物车合计' : '订单总额' }}</span>
+                                <span class="text-3xl font-extrabold total-shine">¥{{ (cartMode ? cartTotal : totalPrice).toFixed(2) }}</span>
                             </div>
 
                             <!-- 错误提示 -->
@@ -332,7 +344,7 @@
                             <button type="submit" :disabled="loading || !canSubmit"
                                     class="w-full py-3.5 bg-gradient-to-r from-brand-600 to-lake-600 text-white text-sm font-semibold rounded-xl hover:shadow-lg hover:shadow-brand-500/30 hover:-translate-y-0.5 transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2">
                                 <span v-if="loading" class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
-                                {{ loading ? '提交中...' : '提交订单' }}
+                                {{ loading ? '提交中...' : (cartMode ? '提交订单组（' + cartItems.length + ' 笔）' : '提交订单') }}
                             </button>
                         </form>
                     </div>
@@ -344,7 +356,20 @@
                         </div>
                         <h2 class="text-2xl font-bold text-ink-900 mb-2">下单成功！</h2>
                         <p class="text-ink-500 mb-6">{{ result.message }}</p>
-                        <div class="bg-gradient-to-br from-brand-50 to-lake-50 border border-brand-100 rounded-xl p-5 text-left space-y-2 mb-6">
+                        <!-- 购物车订单组：逐单支付入口 -->
+                        <div v-if="groupResults.length" class="text-left space-y-3 mb-6">
+                            <div v-for="g in groupResults" :key="g.order_no"
+                                 class="border border-brand-100 rounded-xl p-4 flex items-center justify-between gap-3">
+                                <div class="min-w-0">
+                                    <div class="font-mono font-bold text-brand-700 text-sm truncate">{{ g.order_no }}</div>
+                                    <div class="text-xs text-ink-500">{{ g.product_name }} × {{ g.quantity }} 包 · ¥{{ Number(g.total_price || 0).toFixed(2) }}</div>
+                                </div>
+                                <a :href="'/pay/' + encodeURIComponent(g.order_no) + '/'"
+                                   class="shrink-0 px-4 py-2 bg-brand-600 text-white text-xs font-bold rounded-lg hover:bg-brand-700 transition">去支付</a>
+                            </div>
+                            <p class="text-xs text-ink-400">请逐单完成支付；未支付的订单暂不安排发货。</p>
+                        </div>
+                        <div v-if="!groupResults.length" class="bg-gradient-to-br from-brand-50 to-lake-50 border border-brand-100 rounded-xl p-5 text-left space-y-2 mb-6">
                             <div class="flex justify-between text-sm">
                                 <span class="text-ink-500">订单号</span>
                                 <span class="font-mono font-bold text-brand-700 text-base">{{ result.order_no }}</span>
@@ -389,7 +414,7 @@
                             </div>
                         </div>
                         <!-- 未支付：把「立即支付」放在最显眼的位置；已支付则整块收起 -->
-                        <div v-if="result.payment_status !== '已支付'" class="mb-6">
+                        <div v-if="!groupResults.length && result.payment_status !== '已支付'" class="mb-6">
                             <button @click="payNow" :disabled="paying"
                                     class="w-full px-4 py-3 bg-gradient-to-r from-brand-600 to-lake-600 text-white text-sm font-bold rounded-xl hover:shadow-lg hover:shadow-brand-500/30 transition disabled:opacity-60 disabled:cursor-not-allowed">
                                 {{ paying ? '支付中…' : '立即支付 ¥' + (result.total_price || 0).toFixed(2) }}
@@ -399,7 +424,7 @@
                             </p>
                             <p v-if="payError" class="text-xs text-sunset-600 mt-1">{{ payError }}</p>
                         </div>
-                        <div v-else class="mb-6 rounded-xl bg-brand-50 border border-brand-100 px-4 py-3 text-xs text-brand-700">
+                        <div v-else-if="!groupResults.length" class="mb-6 rounded-xl bg-brand-50 border border-brand-100 px-4 py-3 text-xs text-brand-700">
                             支付已完成，商家将尽快安排发货。
                         </div>
                         <!-- 闭环最后一跳：回到 AI 对话，Agent 会把这笔订单以名片形式接住
@@ -524,6 +549,20 @@
             const errorMsg = Vue.ref('');
             const result = reactive({});
             const paying = Vue.ref(false);          // 模拟支付进行中
+            // ── 购物车结算模式（order.html?cart=1）──────────────────
+            // 与 products.html 共用 localStorage key zt_cart；后端订单是单商品结构，
+            // 结算时逐个调 POST /api/orders/ 生成订单组，逐单支付/发货/售后。
+            const cartMode = new URLSearchParams(location.search).get('cart') === '1';
+            const cartItems = Vue.ref((function () {
+                if (!cartMode) return [];
+                try {
+                    const arr = JSON.parse(localStorage.getItem('zt_cart') || '[]');
+                    return Array.isArray(arr) ? arr.filter(i => i && i.product_id && i.quantity > 0) : [];
+                } catch (e) { return []; }
+            })());
+            const cartTotal = computed(() =>
+                cartItems.value.reduce((n, i) => n + Number(i.price || 0) * Number(i.quantity || 0), 0));
+            const groupResults = Vue.ref([]);
             const payError = Vue.ref('');
             const errors = reactive({ customer_name: '', phone: '', address: '', product_id: '', quantity: '' });
             const PHONE_RE = /^1[3-9]\d{9}$/;
@@ -595,8 +634,10 @@
                 return unitPrice.value * Number(form.quantity || 0);
             });
             const canSubmit = computed(() => {
-                return form.customer_name.trim() && form.phone.trim() && form.product_id &&
-                    Number(form.quantity) > 0 && !!selectedProduct.value && selectedProduct.value.can_buy;
+                if (!form.customer_name.trim() || !form.phone.trim()) return false;
+                if (cartMode) return cartItems.value.length > 0;
+                return form.product_id && Number(form.quantity) > 0 &&
+                    !!selectedProduct.value && selectedProduct.value.can_buy;
             });
 
             // 当前填的这组信息还不在地址簿里 → 才提供"顺手存起来"的勾选。
@@ -728,10 +769,12 @@
                 errors.phone = !form.phone.trim() ? '请输入联系电话'
                     : (!PHONE_RE.test(form.phone.trim()) ? '请输入正确的 11 位手机号' : '');
                 errors.address = form.address.trim() ? '' : '请填写收货地址';
-                errors.product_id = form.product_id ? '' : '请选择产品';
+                errors.product_id = (cartMode || form.product_id) ? '' : '请选择产品';
 
                 const qty = Number(form.quantity);
-                if (!(qty > 0)) {
+                if (cartMode) {
+                    errors.quantity = cartItems.value.length ? '' : '购物车是空的';
+                } else if (!(qty > 0)) {
                     errors.quantity = '请输入购买数量';
                 } else if (selectedProduct.value && !selectedProduct.value.can_buy) {
                     errors.quantity = '';
@@ -747,6 +790,7 @@
 
             async function submitOrder() {
                 if (!validateForm()) { errorMsg.value = '请完善上方标注的信息后再提交'; return; }
+                if (cartMode) return submitCartOrders();
                 // 登录守卫：提交前再校验一次（防 token 在填写过程中过期）
                 if (!window.AUTH || !(await AUTH.ensureLogin('登录后即可在线下单'))) return;
                 errorMsg.value = '';
@@ -781,6 +825,48 @@
                 }).finally(() => { loading.value = false; });
             }
 
+            // 购物车结算：逐个商品调现有下单接口生成订单组。
+            // 顺序提交（不并发）：任一失败时已生成的订单保留，未生成的留在购物车里，
+            // 用户可修正后重试，不会重复下单已成功的商品。
+            async function submitCartOrders() {
+                if (!window.AUTH || !(await AUTH.ensureLogin('登录后即可在线下单'))) return;
+                errorMsg.value = '';
+                loading.value = true;
+                const done = [];
+                const remain = [];
+                for (const item of cartItems.value) {
+                    try {
+                        const r = await axios.post('/api/orders/', {
+                            customer_name: form.customer_name.trim(),
+                            phone: form.phone.trim(),
+                            address: form.address.trim(),
+                            expected_date: form.expected_date || '',
+                            product_id: item.product_id,
+                            quantity: Number(item.quantity),
+                        });
+                        if (r.data && r.data.success) done.push(r.data);
+                        else { remain.push(item); errorMsg.value = (r.data && r.data.message) || ('「' + item.name + '」下单失败'); }
+                    } catch (e) {
+                        remain.push(item);
+                        const d = (e.response && e.response.data) || {};
+                        errorMsg.value = d.message || ('「' + item.name + '」下单失败，请稍后重试');
+                    }
+                }
+                loading.value = false;
+                cartItems.value = remain;
+                try { localStorage.setItem('zt_cart', JSON.stringify(remain)); } catch (e) {}
+                if (done.length) {
+                    groupResults.value = done;
+                    Object.assign(result, done[0], {
+                        message: '已生成 ' + done.length + ' 笔订单（订单组），请逐单支付。' +
+                            (remain.length ? '另有 ' + remain.length + ' 种商品未下单成功，已保留在购物车。' : ''),
+                    });
+                    submitted.value = true;
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    if (saveToBook.value && canOfferSaveAddress.value) saveAddressToBook();
+                }
+            }
+
             // 立即支付（任务书五·1）→ 收银台 /pay/<order_no>/
             // 支付方式的实现（扫码 / 余额、余额不足引导充值）**只在收银台一处**，
             // 这里再写一套就会长出「两个地方都能付、行为不一致」的老毛病。
@@ -799,6 +885,7 @@
                 form.product_id = '';
                 form.quantity = 1;
                 submitted.value = false;
+                groupResults.value = [];
                 Object.keys(result).forEach(k => delete result[k]);
                 errorMsg.value = '';
                 payError.value = '';
@@ -813,7 +900,8 @@
                      onProductChange, submitOrder, resetForm, today, payNow, paying, payError,
                      pausedCount, maxQuantity, buyTag, buyMessage,
                      unitPrice, priceTier, toWholesale,
-                     savedAddresses, pickedAddressId, saveToBook, canOfferSaveAddress, onAddressPick };
+                     savedAddresses, pickedAddressId, saveToBook, canOfferSaveAddress, onAddressPick,
+                     cartMode, cartItems, cartTotal, groupResults };
         },
     }).mount('#app');
 </script>

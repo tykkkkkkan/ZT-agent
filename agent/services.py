@@ -378,6 +378,22 @@ class OrderTransitionResult:
     message: str
 
 
+def append_logistics_event(order: Orders, title: str, desc: str = "") -> list:
+    """给订单追加一条物流轨迹节点（只改内存对象，保存由调用方负责）。
+
+    节点结构 [{time, title, desc}]；老订单 logistics_events 为 None 时从空列表起。
+    发货（已揽收）、确认收货（已签收）由状态机自动追加，中间节点由管理员后台追加。
+    """
+    events = list(order.logistics_events or [])
+    events.append({
+        "time": timezone.localtime(timezone.now()).strftime("%Y-%m-%d %H:%M:%S"),
+        "title": (title or "").strip()[:50],
+        "desc": (desc or "").strip()[:200],
+    })
+    order.logistics_events = events
+    return events
+
+
 def transition_order(
     order: Orders,
     to_status: str,
@@ -456,6 +472,9 @@ def transition_order(
             order.ship_company = ship_company
             order.tracking_no = tracking_no
             order.shipped_at = timezone.now()
+            append_logistics_event(
+                order, "已揽收",
+                f"{ship_company} 已揽收包裹，运单号 {tracking_no}")
             inv = deduct_inventory_on_ship(order)
             # 自动记一笔「订单收入」（嵌套事务，安全）
             record_order_income(order)
@@ -485,6 +504,7 @@ def transition_order(
         elif to_status == OrderStatus.COMPLETED:
             # 用户确认收货：交易完结。库存已在发货时扣减，这里不再动库存、不再记账。
             order.completed_at = timezone.now()
+            append_logistics_event(order, "已签收", "客户已确认收货")
             msg = "订单已完成，感谢您的支持！"
 
         elif to_status == OrderStatus.RETURNING:
@@ -521,17 +541,24 @@ def transition_order(
             # 支付维度同步：只有真正收过钱的订单才标记「已退款」。
             # 历史订单（payment_status 为空）不动它 —— 那批单没有支付记录，
             # 标成「已退款」会凭空造出一条不存在的资金流。
-            if order.payment_status == PaymentStatus.PAID:
+            was_paid = order.payment_status == PaymentStatus.PAID
+            if was_paid:
                 order.payment_status = PaymentStatus.REFUNDED
             if refunded is not None:
+                # 余额支付：钱真的回到了用户余额，文案才可以说「退回账户余额」
                 msg = (f"订单已退货，库存已回滚 {order.quantity or 0} 包，"
                        f"¥{refunded.amount:,.2f} 已退回账户余额。")
+            elif was_paid:
+                # 扫码支付是模拟收银台，未产生真实扣款、也没有余额流水可退；
+                # 只标记退款状态，文案必须与事实一致，不能声称「原路退回」
+                msg = (f"订单已退货，库存已回滚 {order.quantity or 0} 包，"
+                       f"模拟支付订单已标记退款（扫码支付未产生真实扣款）。")
             else:
-                msg = f"订单已退货，库存已回滚 {order.quantity or 0} 包，款项已原路退回账户。"
+                msg = f"订单已退货，库存已回滚 {order.quantity or 0} 包。"
 
         order.status = to_status
         order.save(update_fields=[
-            "status", "ship_company", "tracking_no", "shipped_at",
+            "status", "ship_company", "tracking_no", "shipped_at", "logistics_events",
             "cancelled_at", "cancel_reason", "completed_at",
             "return_status", "return_reason", "return_requested_at",
             "return_handled_at", "return_note", "payment_status", "updated_at",
@@ -606,6 +633,7 @@ def revert_shipped_to_pending(order: Orders, operator=None) -> OrderTransitionRe
         order.ship_company = ""
         order.tracking_no = ""
         order.shipped_at = None
+        order.logistics_events = []  # 撤回发货：轨迹一并清空，与物流三字段对称
         # 撤回 = 回到"下单后未发货"的初始态，售后/收货痕迹一并清空，
         # 否则残留的「已完成时间 / 退货申请」会让用户端显示与实际状态矛盾的信息。
         order.completed_at = None
@@ -615,7 +643,7 @@ def revert_shipped_to_pending(order: Orders, operator=None) -> OrderTransitionRe
         order.return_handled_at = None
         order.return_note = ""
         order.save(update_fields=[
-            "status", "ship_company", "tracking_no", "shipped_at",
+            "status", "ship_company", "tracking_no", "shipped_at", "logistics_events",
             "completed_at", "return_status", "return_reason",
             "return_requested_at", "return_handled_at", "return_note", "updated_at",
         ])

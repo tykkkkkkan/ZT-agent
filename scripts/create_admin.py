@@ -12,6 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 
 import django
+
 django.setup()
 
 from django.contrib.auth import get_user_model
@@ -29,7 +30,7 @@ else:
         email="admin@zhongyu.com",
         password=PASSWORD,
     )
-    print(f"管理员账号创建成功！")
+    print("管理员账号创建成功！")
     print(f"  用户名：{USERNAME}")
     print(f"  密码：  {PASSWORD}")
-    print(f"  后台：  http://127.0.0.1:8000/admin/")
+    print("  后台：  http://127.0.0.1:8000/admin/")

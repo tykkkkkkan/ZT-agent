@@ -119,6 +119,22 @@
       {% endif %}
     {% endif %}
 
+    {% if op == 'logistics' %}
+      <label class="field" for="logistics_title">轨迹节点 *</label>
+      <select name="logistics_title" id="logistics_title" required>
+        <option value="">— 请选择节点 —</option>
+        <option value="已揽收">已揽收</option>
+        <option value="运输中">运输中</option>
+        <option value="到达分拨中心">到达分拨中心</option>
+        <option value="派送中">派送中</option>
+        <option value="已签收">已签收</option>
+      </select>
+      <label class="field" for="logistics_desc">节点说明（选填）</label>
+      <input type="text" name="logistics_desc" id="logistics_desc" maxlength="200"
+             placeholder="如：包裹已到达济南分拨中心 / 快递员正在派送">
+      <div class="help">追加后用户端「我的订单」与查订单页的时间线立即更新。</div>
+    {% endif %}
+
     {% if op == 'cancel' or op == 'return' or op == 'reject_return' %}
       <label class="field" for="cancel_reason">原因（选填）</label>
       <input type="text" name="cancel_reason" id="cancel_reason" maxlength="200"

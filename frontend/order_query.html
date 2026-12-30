@@ -207,6 +207,15 @@
                                                 class="px-2 py-0.5 border border-stone-200 rounded text-ink-500 hover:text-brand-600 hover:border-brand-300 transition">复制</button>
                                     </div>
                                     <div v-if="o.shipped_at" class="text-ink-500 mt-0.5">发货时间：{{ formatTime(o.shipped_at) }}</div>
+                                    <!-- 物流轨迹时间线（最新在上） -->
+                                    <ol v-if="(o.logistics_events || []).length" class="mt-2 space-y-1.5 border-l-2 border-emerald-200 pl-3">
+                                        <li v-for="(ev, i) in [...o.logistics_events].reverse()" :key="i" class="relative">
+                                            <span class="absolute -left-[17px] top-1 w-2 h-2 rounded-full" :class="i === 0 ? 'bg-emerald-500' : 'bg-emerald-200'"></span>
+                                            <span class="font-semibold" :class="i === 0 ? 'text-emerald-700' : 'text-ink-600'">{{ ev.title }}</span>
+                                            <span class="text-ink-400 ml-1">{{ ev.time }}</span>
+                                            <div v-if="ev.desc" class="text-ink-500">{{ ev.desc }}</div>
+                                        </li>
+                                    </ol>
                                 </div>
 
                                 <!-- 支付状态（任务书五·1）：空值 = 支付功能上线前的历史订单，不展示 -->
@@ -251,7 +260,7 @@
                     <div class="text-sm">
                         <h4 class="font-bold text-ink-900 mb-2">查询说明</h4>
                         <ul class="space-y-1.5 text-ink-600 leading-relaxed">
-                            <li>• 只能查询<span class="font-semibold text-ink-800"> 当前账号绑定的手机号</span>名下的订单；换号请先到
+                            <li>• 登录后查询<span class="font-semibold text-ink-800"> 当前账号绑定的手机号</span>名下的订单；未登录凭手机号 + 订单号（或后四位）查单；换号请先到
                                 <a href="profile.html" class="text-brand-600 underline">个人中心</a>绑定</li>
                             <li>• 与「我的订单」使用同一套归属规则，结果完全一致，不会出现两处数量对不上</li>
                             <li>• 支持查看：订单号、产品、数量、金额、状态、物流信息、售后进展、下单时间</li>
@@ -314,9 +323,9 @@
 <script src="assets/vendor/vue.global.prod.js"></script>
 <script src="assets/vendor/axios.min.js"></script>
 <script>
-    // 路由守卫：未登录跳登录页（订单查询属于私密数据，需登录）
+    // 游客查单：本页不设登录守卫。未登录凭「手机号 + 订单号/后四位」双要素查单，
+    // 登录用户则查本人绑定手机号名下订单（后端 /api/orders/query/ 双通道核验）。
     if (window.AUTH) {
-        AUTH.requireAuth('订单查询涉及您的个人信息，请先登录');
         // axios 统一注入 Authorization，并在 401 时跳回登录页
         if (window.axios) {
             axios.interceptors.request.use(cfg => {
@@ -328,7 +337,8 @@
             axios.interceptors.response.use(
                 r => r,
                 err => {
-                    if (err.response && err.response.status === 401) {
+                    if (err.response && err.response.status === 401 && AUTH.isLoggedIn()) {
+                        // 仅登录态失效才跳登录页；游客查单的 401/403 留在本页提示，不拦截
                         AUTH.clear();
                         AUTH.redirectToLogin('登录状态已失效，请重新登录');
                     }
@@ -405,8 +415,12 @@
                 notBound.value = false;
                 loading.value = true;
                 // 未登录时必须带订单号（或后四位）：手机号 + 订单号双要素才放行
-                const payload = { phone: p };
                 const key = orderNo.value.trim();
+                if ((!window.AUTH || !AUTH.isLoggedIn()) && !key) {
+                    errorMsg.value = '未登录查单请同时填写订单号（或订单号后四位）';
+                    return;
+                }
+                const payload = { phone: p };
                 if (key) payload.order_no = key;
                 axios.post('/api/orders/query/', payload)
                     .then(r => {
@@ -476,6 +490,6 @@
     }).mount('#app');
 </script>
 
-<script>document.addEventListener('DOMContentLoaded', function(){ if (window.AUTH) AUTH.init({ requireAuth: true, reason: '订单查询涉及您的个人信息，请先登录' }); });</script>
+<script>document.addEventListener('DOMContentLoaded', function(){ if (window.AUTH) AUTH.init(); });</script>
 </body>
 </html>

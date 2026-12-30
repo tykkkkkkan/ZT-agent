@@ -18,8 +18,8 @@ AI 客服工具层口径一致性验证（agent/tools.py）
 用法：./.venv/Scripts/python.exe scripts/verify_agent_tools_sync.py
 """
 import os
-import uuid
 import sys
+import uuid
 
 import django
 
@@ -237,6 +237,7 @@ def main():
         # 绑定了该号码的身份 —— 否则断言拿到的是那句引导语，会误报成"总数不对"。
         # 已有账号绑了就用它；没有就临时造一个，测完连档案一起删。
         from django.contrib.auth import get_user_model
+
         from agent.models import UserProfile
 
         bound = UserProfile.objects.filter(phone=phone).select_related("user").first()

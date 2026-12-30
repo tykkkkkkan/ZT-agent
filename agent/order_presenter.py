@@ -116,6 +116,8 @@ def serialize_order(order, with_actions: bool = False) -> dict:
         "ship_company": order.ship_company or '',
         "tracking_no": order.tracking_no or '',
         "shipped_at": order.shipped_at.strftime("%Y-%m-%d %H:%M:%S") if order.shipped_at else '',
+        # 物流轨迹时间线 [{time,title,desc}]，老订单为 None 时输出空列表
+        "logistics_events": list(getattr(order, "logistics_events", None) or []),
         "cancelled_at": order.cancelled_at.strftime("%Y-%m-%d %H:%M:%S") if order.cancelled_at else '',
         "cancel_reason": order.cancel_reason or '',        # P0 新增
         "created_at": order.created_at.strftime("%Y-%m-%d %H:%M:%S") if order.created_at else '',
@@ -173,6 +175,7 @@ def order_card(order) -> dict:
         "tracking_no": order.tracking_no or "",
         "ship_company": order.ship_company or "",
         "shipped_at": order.shipped_at.strftime("%Y-%m-%d") if order.shipped_at else "",
+        "logistics_events": list(getattr(order, "logistics_events", None) or []),
         "created_at": order.created_at.strftime("%Y-%m-%d %H:%M") if order.created_at else "",
         "cancelled_at": order.cancelled_at.strftime("%Y-%m-%d %H:%M") if order.cancelled_at else "",
         "cancel_reason": order.cancel_reason or "",

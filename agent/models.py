@@ -312,6 +312,13 @@ class Orders(models.Model):
     ship_company = models.CharField(max_length=50, blank=True, null=True, default='', verbose_name='物流公司', db_comment='物流公司')
     tracking_no = models.CharField(max_length=50, blank=True, null=True, default='', db_index=True, verbose_name='运单号', db_comment='运单号')
     shipped_at = models.DateTimeField(blank=True, null=True, verbose_name='发货时间', db_comment='发货时间')
+    # 物流轨迹时间线：[{time, title, desc}]，发货自动生成「已揽收」，
+    # 管理员后台可追加节点（到达分拨中心/派送中/已签收），用户端渲染时间线。
+    # orders 为 managed=False 既存表，列由迁移 0027 手写幂等 DDL 添加；null 兼容老行。
+    logistics_events = models.JSONField(
+        default=list, blank=True, null=True, verbose_name='物流轨迹',
+        db_comment='物流轨迹时间线JSON[{time,title,desc}]',
+    )
     # P0 修复：取消/退货状态的时间与原因
     cancelled_at = models.DateTimeField(blank=True, null=True, verbose_name='取消时间', db_comment='取消时间')
     cancel_reason = models.CharField(max_length=200, blank=True, default='', verbose_name='取消/退货原因', db_comment='取消/退货原因')
