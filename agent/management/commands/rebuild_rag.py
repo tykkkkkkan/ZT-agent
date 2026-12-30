@@ -19,5 +19,8 @@ class Command(BaseCommand):
         self.stdout.write("正在失效旧索引并重建 ...")
         invalidate_rag_cache()
         engine = get_knowledge_rag()
-        n = len(engine.chunks)
+        # HybridRAGEngine 把两路引擎包在内部（_lexical / _semantic），
+        # 两路 ingest 的是同一批文档、切块一致，故以字面路的切块数为准。
+        lexical = getattr(engine, "_lexical", engine)
+        n = len(lexical.chunks)
         self.stdout.write(self.style.SUCCESS(f"RAG 索引重建完成，共 {n} 个切块。"))
