@@ -163,6 +163,11 @@ def _session_belongs_to_user(session_id: str, user, *, allow_unowned: bool = Fal
     AgentRun 在每轮对话结束时记录 user_id。历史数据或正在生成的首轮可能还没有
     trace；没有可确认归属的旧会话默认拒绝访问，避免把“查不到主人”误当成
     “谁都能访问”。一旦会话已有归属，其他用户不能靠猜 session_id 读取、反馈或转人工。
+
+    例外：**完全空白的会话**（既无消息也无运行记录）允许创建。前端会先在本地
+    生成 session_id 再发第一条消息，此时库里必然查不到归属——若一并拒绝，
+    新浏览器/新用户的第一次对话会直接 403。空会话没有任何可泄露的内容，
+    放行不削弱上面的防越权语义（有消息但无归属仍然拒绝）。
     """
     user_id = getattr(user, "id", None) or getattr(user, "pk", None)
     if not user_id:
@@ -177,14 +182,21 @@ def _session_belongs_to_user(session_id: str, user, *, allow_unowned: bool = Fal
         .distinct()
     )
     if not owner_ids:
-        return allow_unowned
+        if allow_unowned:
+            return True
+        # 惰性导入：单测会用假的 agent.models 模块替换，只提供 AgentRun
+        from agent.models import Conversations
+
+        return not Conversations.objects.filter(session_id=session_id).exists()
     return owner_ids == {user_id}
 
 
 def _session_error(session_id: str, user, *, allow_unowned: bool = False):
     """返回会话参数或归属错误响应；通过时返回 None。
 
-    默认 strict：查不到归属的会话一律拒绝，与 chat() 的口径保持一致。
+    默认 strict：查不到归属的会话拒绝访问，与 chat() 的口径保持一致。
+    唯一例外是**完全空白的会话**（无消息、无运行记录），它没有任何内容可泄露，
+    放行以便客户端用新 session_id 开场（详见 _session_belongs_to_user）。
     原先默认 True 会让「有对话记录但尚无带 user_id 的 AgentRun」的会话对任意
     已登录用户开放，history/feedback/handoff 三处调用都没显式传参，因此全部受影响。
     """

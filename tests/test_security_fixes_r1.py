@@ -57,12 +57,27 @@ def test_session_error_allows_verified_owner():
 
 
 def test_unowned_session_is_rejected_by_default():
-    """AgentRun 查不到归属时返回 False，不再被默认放行。"""
+    """已有消息但 AgentRun 查不到归属时返回 False，不再被默认放行。"""
     user = SimpleNamespace(id=7, is_authenticated=True)
 
-    with patch("agent.models.AgentRun.objects.filter") as filt:
+    with patch("agent.models.AgentRun.objects.filter") as filt, patch(
+        "agent.models.Conversations.objects.filter"
+    ) as msgs:
         filt.return_value.exclude.return_value.values_list.return_value.distinct.return_value = []
+        msgs.return_value.exists.return_value = True     # 会话里已有内容 → 必须拒绝
         assert views._session_belongs_to_user("abc123", user) is False
+
+
+def test_blank_session_is_allowed_for_first_message():
+    """全新空白会话放行：前端先本地生成 session_id 再发首条消息，否则首聊必 403。"""
+    user = SimpleNamespace(id=7, is_authenticated=True)
+
+    with patch("agent.models.AgentRun.objects.filter") as filt, patch(
+        "agent.models.Conversations.objects.filter"
+    ) as msgs:
+        filt.return_value.exclude.return_value.values_list.return_value.distinct.return_value = []
+        msgs.return_value.exists.return_value = False     # 空白会话没有任何内容可泄露
+        assert views._session_belongs_to_user("abc123", user) is True
 
 
 # ── 2. /healthz 不回显异常原文 ─────────────────────────────────────
