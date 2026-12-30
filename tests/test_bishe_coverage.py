@@ -249,3 +249,23 @@ def test_guest_query_hides_address_and_actions():
     data = _payload(resp)
     assert data["order"]["address"] == ""
     assert data["order"]["actions"] == []
+
+
+# ══════════════════════════════════════════════════════════════
+# 5. 物流轨迹时间线（任务书五·3 / 五·5 / 六·1，2026-12 新增）
+# ══════════════════════════════════════════════════════════════
+def test_append_logistics_event_works_with_naive_datetime():
+    """USE_TZ=False 下 timezone.now() 是朴素时间：追加节点不能因 localtime 抛 ValueError。"""
+    from agent.services import append_logistics_event
+
+    order = SimpleNamespace(logistics_events=None)
+    events = append_logistics_event(order, "已揽收", "顺丰速运 SF123")
+    assert len(events) == 1
+    assert events[0]["title"] == "已揽收"
+    assert len(events[0]["time"]) == 19 and events[0]["time"][10] == " "
+    assert order.logistics_events == events
+
+
+def test_views_reexports_order_actions():
+    """agent/admin.py 仍从 agent.views 导入 _order_actions（后台订单详情依赖它）。"""
+    assert callable(views._order_actions)

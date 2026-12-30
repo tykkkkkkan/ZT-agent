@@ -26,9 +26,12 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from agent.agent import _save_conversation, agent_stream
 
 # 订单「对外呈现」下沉到 agent/order_presenter.py（对话名片 / 个人中心 / 订单页同源），
-# 此处以原名 _serialize_order 再导出，故 agent/admin.py、agent/me_views.py 及既有
-# 验证脚本里的 `from agent.views import ...` 继续有效，一处都不用改。
-from agent.order_presenter import serialize_order as _serialize_order
+# 此处以原名 _order_actions / _serialize_order 再导出，故 agent/admin.py、agent/me_views.py
+# 及既有验证脚本里的 `from agent.views import ...` 继续有效，一处都不用改。
+from agent.order_presenter import (  # noqa: E402
+    order_actions as _order_actions,
+    serialize_order as _serialize_order,
+)
 from agent.safety import check_message
 from agent.services import (
     InsufficientStockError,

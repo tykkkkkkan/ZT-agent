@@ -385,8 +385,9 @@ def append_logistics_event(order: Orders, title: str, desc: str = "") -> list:
     发货（已揽收）、确认收货（已签收）由状态机自动追加，中间节点由管理员后台追加。
     """
     events = list(order.logistics_events or [])
+    # USE_TZ=False：timezone.now() 即本地朴素时间，直接格式化（再套 localtime 会抛 ValueError）
     events.append({
-        "time": timezone.localtime(timezone.now()).strftime("%Y-%m-%d %H:%M:%S"),
+        "time": timezone.now().strftime("%Y-%m-%d %H:%M:%S"),
         "title": (title or "").strip()[:50],
         "desc": (desc or "").strip()[:200],
     })
