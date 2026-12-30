@@ -164,7 +164,7 @@ ZT-agent/
 │   ├── test_chat.py                # ★ Agent 模块冒烟（CI 跑）
 │   ├── test_rag_hybrid.py          # 混合检索单测（pytest）
 │   └── test_agent.py               # 早期裸调验证（历史，需 API Key）
-├── docs/                           # 技术说明、需求分析与 RAG 评测产物
+├── docs/                           # 技术说明、需求分析、答辩材料、评测产物与设计文档
 ├── prompts/                        # System Prompt 版本（load_prompt 按名加载）
 ├── templates/                      # Django Admin 模板覆写
 ├── design-system/MASTER.md         # 视觉规范
@@ -187,7 +187,7 @@ ZT-agent/
 └── .github/workflows/ci.yml        # CI：compileall + tests/test_rag.py + manage.py check
 ```
 
-> **运行时产物不入库**：`chroma_data/`（Chroma 持久化）、`logs/`（运行日志）、`outputs/`（文档生成产物）、
+> **运行时产物不入库**：`chroma_data/`（Chroma 持久化）、`logs/`（运行日志）、
 > `staticfiles/`（collectstatic 输出）、`.venv/`、`__pycache__/`、`.env`。
 > 所以 **GitHub 上的树会比本地少这几项 —— 这是正常的，不是漏提交**。
 
