@@ -6,6 +6,8 @@
 # ===== Python / Django =====
 __pycache__/
 .pytest_cache/
+.ruff_cache/
+.screenshots/
 *.py[cod]
 *$py.class
 *.so
