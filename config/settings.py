@@ -394,8 +394,11 @@ CONTENT_MODERATION = os.getenv('CONTENT_MODERATION', '1') not in ('0', 'false', 
 # ════════════════════════════════════════════════════════════════
 # 日志（P0：统一格式 + 文件轮转 + request_id 注入，便于生产排障）
 # ════════════════════════════════════════════════════════════════
-LOG_DIR = BASE_DIR / 'logs'
-LOG_DIR.mkdir(exist_ok=True)
+# 日志目录可通过 ZT_LOG_DIR 覆盖：测试进程把它指向临时目录，
+# 避免测试里"预期内的失败"（假 key、假 DB、故障注入）写进生产日志，
+# 与真实故障混在一起干扰排障。
+LOG_DIR = Path(os.getenv('ZT_LOG_DIR') or (BASE_DIR / 'logs'))
+LOG_DIR.mkdir(parents=True, exist_ok=True)
 
 LOGGING = {
     'version': 1,
